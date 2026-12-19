@@ -26,8 +26,14 @@ app.add_middleware(
  #   password = 'bhavik'
 #)
 
-connection = psycopg2.connect(os.getenv("DATABASE_URL"))
+def get_connection():
+    global connection
+    if connection is None or connection.closed != 0:
+        connection = psycopg2.connect(os.getenv("DATABASE_URL"))
+        connection.autocommit = True
+    return connection
 
+connection = psycopg2.connect(os.getenv("DATABASE_URL"))
 connection.autocommit = True
 
 class Student(BaseModel):
@@ -38,9 +44,18 @@ class Student(BaseModel):
 #get all students
 @app.get('/student')
 def get_all_student():
-    cursor = connection.cursor()
-    cursor.execute('SELECT * FROM student')
-    rows = cursor.fetchall()
+    try:
+        conn = get_connection()
+        with conn.cursor() as cursor:
+            cursor.execute('SELECT * FROM student')
+            rows = cursor.fetchall()
+    except psycopg2.OperationalError:
+        global connection
+        connection = psycopg2.connect(os.getenv("DATABASE_URL"))
+        connection.autocommit = True
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT * FROM student')
+            rows = cursor.fetchall()
     print(rows) #[(102, 'Elon', 'React'), (101, 'Steav Jobs', 'AI')] => this is we have 
     result = []
     for row in rows:    #row is a tuple (102, 'Elon', 'React') rows is a list of tuples [(102, 'Elon', 'React'), (101, 'Steav Jobs', 'AI')]
